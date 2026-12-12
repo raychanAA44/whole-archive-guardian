@@ -10,8 +10,9 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-TEXT_EXT = {".md", ".txt", ".py", ".js", ".ts", ".json", ".jsonl", ".yaml", ".yml",
-            ".toml", ".log", ".csv", ".sh", ".rst", ".html", ".css"}
+TEXT_EXT = {".md", ".txt", ".py", ".js", ".ts", ".tsx", ".jsx", ".go", ".rs", ".java",
+            ".c", ".h", ".cpp", ".rb", ".php", ".json", ".jsonl", ".yaml", ".yml",
+            ".toml", ".log", ".csv", ".sh", ".rst", ".html", ".css", ".sql", ".tf"}
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv", "dist", "build"}
 MAX_FILE_BYTES = 2_000_000
 
@@ -44,8 +45,9 @@ def pack(root: str | Path, max_chars: int = 12_000_000) -> PackedArchive:
             p = Path(dirpath) / name
             if "ground-truth" in name or "ground_truth" in name:
                 continue  # benchmark answers must never enter the prompt
-            if p.suffix.lower() in TEXT_EXT:
-                paths.append(p)
+            if p.suffix.lower() in TEXT_EXT or name in ("Dockerfile", "LICENSE", "Makefile"):
+                if p.is_file():  # broken symlinks skipped, never crash the pack
+                    paths.append(p)
 
     out: list[str] = []
     packed = PackedArchive(text="")

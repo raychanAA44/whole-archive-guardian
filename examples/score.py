@@ -11,8 +11,10 @@ def score(report: dict, truth: list[dict]) -> dict:
     for t in truth:
         want = {(t["a"]["file"], t["a"]["line"]), (t["b"]["file"], t["b"]["line"])}
         for f in report["findings"]:
+            if f.get("kind") != t["kind"]:
+                continue
             cited = {(c["file"], int(c["line"])) for c in f.get("citations", [])}
-            if want <= cited:
+            if want <= cited and len(cited) <= 4:
                 found += 1
                 break
     return {"planted": len(truth), "found_pairs": found,

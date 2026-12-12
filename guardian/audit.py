@@ -13,12 +13,14 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
 import urllib.request
+from pathlib import Path
 
 from .pack import PackedArchive
 
-API_BASE = os.environ.get("SUBQ_BASE_URL", "https://api.subq.ai/v1")
-MODEL = os.environ.get("SUBQ_MODEL", "subq-savant-1.4")
+API_BASE = "https://api.subq.ai/v1"  # locked: Savant does the core work
+MODEL = "subq-savant-1.4"
 
 INSTRUCTIONS = """\
 You are Whole-Archive Guardian, an auditor reading an ENTIRE archive in one
@@ -77,9 +79,16 @@ def call_savant(prompt: str, api_key: str | None = None, timeout: int = 900) -> 
     req = urllib.request.Request(
         API_BASE.rstrip("/") + "/chat/completions", data=body,
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        payload = json.loads(resp.read())
-    text = payload["choices"][0]["message"]["content"]
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            payload = json.loads(resp.read())
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"SubQ API HTTP {e.code}: {e.read().decode(errors='replace')[:500]}") from e
+    Path("guardian-raw-response.json").write_text(json.dumps(payload), encoding="utf-8")
+    choices = payload.get("choices") or []
+    if not choices:
+        raise RuntimeError(f"SubQ API returned no choices: {str(payload)[:500]}")
+    text = choices[0].get("message", {}).get("content") or ""
     return {"raw": text, "usage": payload.get("usage", {}), "model": payload.get("model", MODEL)}
 
 
@@ -94,33 +103,59 @@ def parse_findings(raw: str) -> dict:
     return data
 
 
+KINDS = {"CONTRADICTION", "SUPERSEDED_STILL_CITED", "GUARDRAIL_VIOLATION",
+         "ORPHAN_COMMITMENT", "PLACEHOLDER_AS_DONE"}
+
+
 def verify_citations(data: dict, packed: PackedArchive) -> dict:
     """Anti-hallucination gate: every quote must exist at its cited file:line.
 
-    Findings whose citations fail verification are moved to ``rejected`` with
-    the reason, never silently kept. This is what makes a one-shot mega-context
-    audit trustworthy enough to act on.
+    Model output is untrusted input: malformed findings are rejected with a
+    reason, never allowed to crash the run or slip through. Non-orphan
+    findings need two DISTINCT citations; quotes must be substantive.
     """
     kept, rejected = [], []
     for f in data["findings"]:
+        if not isinstance(f, dict):
+            rejected.append({"title": "(malformed)", "_problems": ["finding is not an object"]})
+            continue
         problems = []
-        for c in f.get("citations", []):
+        if f.get("kind") not in KINDS:
+            problems.append(f"unknown kind {f.get('kind')!r}")
+        if f.get("severity") not in ("BLOCK", "WARN"):
+            problems.append(f"unknown severity {f.get('severity')!r}")
+        cites = f.get("citations")
+        if not isinstance(cites, list):
+            problems.append("citations is not a list")
+            cites = []
+        need = 1 if f.get("kind") == "ORPHAN_COMMITMENT" else 2
+        if len(cites) < need:
+            problems.append(f"needs {need} citations, has {len(cites)}")
+        seen = set()
+        for c in cites:
+            if not isinstance(c, dict):
+                problems.append("citation is not an object")
+                continue
+            quote = c.get("quote")
+            if not isinstance(quote, str) or len(quote.strip()) < 8:
+                problems.append("quote missing or too short to verify")
+                continue
             lines = packed.lines.get(c.get("file", ""))
             if lines is None:
                 problems.append(f"unknown file {c.get('file')!r}")
                 continue
-            idx = int(c.get("line", 0)) - 1
-            if not (0 <= idx < len(lines)):
-                problems.append(f"{c['file']}:{c.get('line')} out of range")
+            line = c.get("line")
+            if not isinstance(line, int) or isinstance(line, bool):
+                problems.append(f"{c['file']}: line is not an integer")
                 continue
-            if c.get("quote", "").strip() not in lines[idx]:
-                problems.append(f"{c['file']}:{c['line']} quote not on that line")
-        need = 1 if f.get("kind") == "ORPHAN_COMMITMENT" else 2
-        if len(f.get("citations", [])) < need:
-            problems.append(f"needs {need} citations, has {len(f.get('citations', []))}")
-        for c in f.get("citations", []):
-            if len(c.get("quote", "").strip()) < 8:
-                problems.append("quote too short to verify")
+            if (c["file"], line) in seen:
+                problems.append("duplicate citation does not count as both sides")
+            seen.add((c["file"], line))
+            if not (1 <= line <= len(lines)):
+                problems.append(f"{c['file']}:{line} out of range")
+                continue
+            if quote.strip() not in lines[line - 1]:
+                problems.append(f"{c['file']}:{line} quote not on that line")
         (rejected if problems else kept).append({**f, "_problems": problems} if problems else f)
     return {"archive_summary": data.get("archive_summary", ""),
             "findings": kept, "rejected": rejected}

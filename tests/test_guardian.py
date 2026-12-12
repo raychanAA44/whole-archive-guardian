@@ -22,9 +22,9 @@ def test_citation_gate_rejects_hallucination(tmp_path):
     (tmp_path / "a.md").write_text("real line\n")
     packed = pack(tmp_path)
     data = {"archive_summary": "x", "findings": [
-        {"kind": "ORPHAN_COMMITMENT", "title": "good",
+        {"kind": "ORPHAN_COMMITMENT", "severity": "WARN", "title": "good",
          "citations": [{"file": "a.md", "line": 1, "quote": "real line"}]},
-        {"kind": "CONTRADICTION", "title": "invented",
+        {"kind": "CONTRADICTION", "severity": "WARN", "title": "invented",
          "citations": [{"file": "a.md", "line": 1, "quote": "never written"}]},
     ]}
     out = verify_citations(data, packed)
@@ -43,7 +43,7 @@ def test_mega_archive_ground_truth_is_consistent(tmp_path):
     packed = pack(tmp_path)
     # A perfect report citing both sides of every pair scores recall 1.0.
     perfect = {"findings": [
-        {"citations": [{"file": t["a"]["file"], "line": t["a"]["line"], "quote": t["a"]["quote"]},
+        {"kind": t["kind"], "severity": "WARN", "citations": [{"file": t["a"]["file"], "line": t["a"]["line"], "quote": t["a"]["quote"]},
                        {"file": t["b"]["file"], "line": t["b"]["line"], "quote": t["b"]["quote"]}]}
         for t in truth], "rejected": []}
     verified = verify_citations({"findings": perfect["findings"]}, packed)
