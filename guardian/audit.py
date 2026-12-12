@@ -115,8 +115,12 @@ def verify_citations(data: dict, packed: PackedArchive) -> dict:
                 continue
             if c.get("quote", "").strip() not in lines[idx]:
                 problems.append(f"{c['file']}:{c['line']} quote not on that line")
-        if len(f.get("citations", [])) < 1:
-            problems.append("no citations")
+        need = 1 if f.get("kind") == "ORPHAN_COMMITMENT" else 2
+        if len(f.get("citations", [])) < need:
+            problems.append(f"needs {need} citations, has {len(f.get('citations', []))}")
+        for c in f.get("citations", []):
+            if len(c.get("quote", "").strip()) < 8:
+                problems.append("quote too short to verify")
         (rejected if problems else kept).append({**f, "_problems": problems} if problems else f)
     return {"archive_summary": data.get("archive_summary", ""),
             "findings": kept, "rejected": rejected}

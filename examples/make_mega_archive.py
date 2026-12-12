@@ -3,7 +3,8 @@
 Each defect is a *pair* of statements separated by thousands of filler lines
 in different files — invisible to chunking/RAG (neither side matches a query
 for the other), visible only when the whole archive sits in one context.
-Ground truth is written to ground_truth.json for scoring.
+Ground truth is written NEXT TO the archive (<name>-ground-truth.json),
+never inside it, so the answer can never leak into the prompt.
 """
 from __future__ import annotations
 
@@ -74,7 +75,7 @@ def build(out: Path, filler_lines: int = 4000, seed: int = 20261213) -> dict:
         for side in ("a", "b"):
             lines = files[t[side]["file"]]
             t[side]["line"] = lines.index(t[side]["quote"]) + 1
-    (out / "ground_truth.json").write_text(json.dumps(truth, indent=2), encoding="utf-8")
+    (out.parent / (out.name + "-ground-truth.json")).write_text(json.dumps(truth, indent=2), encoding="utf-8")
     return {"files": len(files), "defects": len(truth)}
 
 

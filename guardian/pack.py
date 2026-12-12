@@ -42,7 +42,9 @@ def pack(root: str | Path, max_chars: int = 12_000_000) -> PackedArchive:
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
         for name in sorted(filenames):
             p = Path(dirpath) / name
-            if p.suffix.lower() in TEXT_EXT and p.stat().st_size <= MAX_FILE_BYTES:
+            if "ground-truth" in name or "ground_truth" in name:
+                continue  # benchmark answers must never enter the prompt
+            if p.suffix.lower() in TEXT_EXT:
                 paths.append(p)
 
     out: list[str] = []
@@ -51,6 +53,9 @@ def pack(root: str | Path, max_chars: int = 12_000_000) -> PackedArchive:
     total = 0
     for p in paths:
         rel = str(p.relative_to(root))
+        if p.stat().st_size > MAX_FILE_BYTES:
+            omitted.append(rel + " (over per-file size cap)")
+            continue
         try:
             content = p.read_text(encoding="utf-8", errors="strict")
         except (UnicodeDecodeError, OSError):

@@ -22,7 +22,7 @@ def test_citation_gate_rejects_hallucination(tmp_path):
     (tmp_path / "a.md").write_text("real line\n")
     packed = pack(tmp_path)
     data = {"archive_summary": "x", "findings": [
-        {"kind": "CONTRADICTION", "title": "good",
+        {"kind": "ORPHAN_COMMITMENT", "title": "good",
          "citations": [{"file": "a.md", "line": 1, "quote": "real line"}]},
         {"kind": "CONTRADICTION", "title": "invented",
          "citations": [{"file": "a.md", "line": 1, "quote": "never written"}]},
@@ -39,7 +39,7 @@ def test_parse_fenced_json():
 
 def test_mega_archive_ground_truth_is_consistent(tmp_path):
     build(tmp_path, filler_lines=500)
-    truth = json.loads((tmp_path / "ground_truth.json").read_text())
+    truth = json.loads((tmp_path.parent / (tmp_path.name + "-ground-truth.json")).read_text())
     packed = pack(tmp_path)
     # A perfect report citing both sides of every pair scores recall 1.0.
     perfect = {"findings": [

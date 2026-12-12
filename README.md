@@ -26,8 +26,9 @@ archive in one context. That is exactly what Savant's 4M-token window is for.
 
 1. **Pack** — every text file is inlined with stable `path:line` anchors
    (`@@FILE path@@`, lines numbered `N|text`), up to ~3M estimated tokens,
-   leaving headroom in the 4M window. Omitted files are listed, never
-   silently dropped.
+   leaving headroom in the 4M window. Omitted text files (over budget / oversize / unreadable) are listed in
+   an `@@OMITTED@@` section, never silently dropped; non-text files and
+   benchmark ground-truth files are excluded by design.
 2. **One request** — the entire packed archive goes to `subq-savant-1.4`
    (`https://api.subq.ai/v1`, OpenAI-compatible) in a single chat-completions
    call. Savant does all the long-context work: cross-referencing decisions,
@@ -47,6 +48,9 @@ verdicts over single execution traces) from one trace to a whole archive.
 ## Quickstart
 
 ```bash
+git clone https://github.com/raychanAA44/whole-archive-guardian
+cd whole-archive-guardian
+
 # 1. Get a free Savant key (free through Dec 13, 2026): https://console.subq.ai
 export SUBQ_API_KEY=...            # never commit this
 
@@ -69,9 +73,15 @@ different files, plus `ground_truth.json`. Scale it up to stress the context:
 ```bash
 python examples/make_mega_archive.py /tmp/mega-archive 60000   # ~850k est. tokens
 python -m guardian /tmp/mega-archive --out /tmp/report
-python examples/score.py /tmp/report.json /tmp/mega-archive/ground_truth.json
+python examples/score.py /tmp/report.json /tmp/mega-archive-ground-truth.json
 # -> pair_recall: fraction of planted defect pairs cited on BOTH sides
 ```
+
+## Privacy warning
+
+The tool sends the **entire archive** to the SubQ API. Do not point it at
+secrets, credentials or other people's private data; review the packed
+prompt first with `--dry-run`.
 
 ## Design notes
 

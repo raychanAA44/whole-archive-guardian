@@ -1,4 +1,7 @@
 __pycache__/
 *.pyc
+*.prompt.txt
+report.md
+report.json
 guardian-report*
 .env
